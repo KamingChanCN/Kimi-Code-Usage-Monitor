@@ -12,6 +12,7 @@ use crate::native_interop::{self, Color, WM_APP_TRAY};
 
 const CLAUDE_TRAY_ICON_ID: u32 = 1;
 const CODEX_TRAY_ICON_ID: u32 = 2;
+const KIMI_TRAY_ICON_ID: u32 = 3;
 
 /// Menu item ID for toggling widget visibility (used by window.rs context menu).
 pub const IDM_TOGGLE_WIDGET: u16 = 50;
@@ -27,6 +28,7 @@ pub enum TrayAction {
 pub enum TrayIconKind {
     Claude,
     Codex,
+    Kimi,
 }
 
 pub struct TrayIconData {
@@ -40,6 +42,7 @@ impl TrayIconKind {
         match self {
             Self::Claude => CLAUDE_TRAY_ICON_ID,
             Self::Codex => CODEX_TRAY_ICON_ID,
+            Self::Kimi => KIMI_TRAY_ICON_ID,
         }
     }
 }
@@ -90,6 +93,14 @@ fn codex_fill(percent: f64) -> Color {
     }
 }
 
+fn kimi_fill(percent: f64) -> Color {
+    if percent >= 90.0 {
+        Color::from_hex("#FFFFFF")
+    } else {
+        Color::from_hex("#8B5CF6")
+    }
+}
+
 /// Create a rounded-rectangle tray icon badge showing the usage percentage.
 /// For Claude, `percent` = None uses the embedded app icon as the loading state.
 /// For Codex, `percent` = None uses a black/white Codex placeholder badge.
@@ -113,16 +124,21 @@ pub fn create_icon(kind: TrayIconKind, percent: Option<f64>) -> HICON {
     let fill = match kind {
         TrayIconKind::Claude => interpolated_fill(percent.unwrap_or(0.0)),
         TrayIconKind::Codex => codex_fill(percent.unwrap_or(0.0)),
+        TrayIconKind::Kimi => kimi_fill(percent.unwrap_or(0.0)),
     };
     let text_col = match kind {
         TrayIconKind::Claude => Color::from_hex("#FFFFFF"),
         TrayIconKind::Codex if percent.unwrap_or(0.0) >= 90.0 => Color::from_hex("#111111"),
         TrayIconKind::Codex => Color::from_hex("#FFFFFF"),
+        TrayIconKind::Kimi if percent.unwrap_or(0.0) >= 90.0 => Color::from_hex("#8B5CF6"),
+        TrayIconKind::Kimi => Color::from_hex("#FFFFFF"),
     };
     let outline_col = match kind {
         TrayIconKind::Claude => fill,
         TrayIconKind::Codex if percent.unwrap_or(0.0) >= 90.0 => Color::from_hex("#111111"),
         TrayIconKind::Codex => Color::from_hex("#FFFFFF"),
+        TrayIconKind::Kimi if percent.unwrap_or(0.0) >= 90.0 => Color::from_hex("#8B5CF6"),
+        TrayIconKind::Kimi => fill,
     };
 
     let display_text = match percent {
@@ -130,6 +146,7 @@ pub fn create_icon(kind: TrayIconKind, percent: Option<f64>) -> HICON {
         None => match kind {
             TrayIconKind::Claude => String::new(),
             TrayIconKind::Codex => "C".to_string(),
+            TrayIconKind::Kimi => "K".to_string(),
         },
     };
 
@@ -397,6 +414,9 @@ pub fn sync(hwnd: HWND, icons: &[TrayIconData]) {
     let show_codex = icons
         .iter()
         .find(|icon| matches!(icon.kind, TrayIconKind::Codex));
+    let show_kimi = icons
+        .iter()
+        .find(|icon| matches!(icon.kind, TrayIconKind::Kimi));
 
     if let Some(icon) = show_claude {
         add(hwnd, icon.kind, icon.percent, &icon.tooltip);
@@ -411,11 +431,19 @@ pub fn sync(hwnd: HWND, icons: &[TrayIconData]) {
     } else {
         remove(hwnd, TrayIconKind::Codex);
     }
+
+    if let Some(icon) = show_kimi {
+        add(hwnd, icon.kind, icon.percent, &icon.tooltip);
+        update(hwnd, icon.kind, icon.percent, &icon.tooltip);
+    } else {
+        remove(hwnd, TrayIconKind::Kimi);
+    }
 }
 
 pub fn remove_all(hwnd: HWND) {
     remove(hwnd, TrayIconKind::Claude);
     remove(hwnd, TrayIconKind::Codex);
+    remove(hwnd, TrayIconKind::Kimi);
 }
 
 /// Interpret a tray callback message and return the action to take.
