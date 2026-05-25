@@ -1,3 +1,7 @@
+pub mod claude;
+
+pub use claude::ClaudeProvider;
+
 use crate::models::UsageData;
 use crate::native_interop::Color;
 
