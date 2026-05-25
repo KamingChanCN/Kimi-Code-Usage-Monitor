@@ -1,10 +1,13 @@
 #![windows_subsystem = "windows"]
 
+mod api;
+mod auth;
 mod diagnose;
 mod localization;
 mod models;
 mod native_interop;
 mod poller;
+mod providers;
 mod theme;
 mod tray_icon;
 mod updater;
