@@ -57,19 +57,25 @@ struct AppState {
 
     session_percent: f64,
     session_text: String,
+    session_resets_at: Option<std::time::SystemTime>,
     weekly_percent: f64,
     weekly_text: String,
+    weekly_resets_at: Option<std::time::SystemTime>,
     codex_session_percent: f64,
     codex_session_text: String,
+    codex_session_resets_at: Option<std::time::SystemTime>,
     codex_weekly_percent: f64,
     codex_weekly_text: String,
+    codex_weekly_resets_at: Option<std::time::SystemTime>,
     show_claude_code: bool,
     show_codex: bool,
 
     kimi_session_percent: f64,
     kimi_session_text: String,
+    kimi_session_resets_at: Option<std::time::SystemTime>,
     kimi_weekly_percent: f64,
     kimi_weekly_text: String,
+    kimi_weekly_resets_at: Option<std::time::SystemTime>,
     show_kimi: bool,
 
     data: Option<AppUsageData>,
@@ -442,24 +448,51 @@ fn schedule_auto_update_check(hwnd: HWND) {
     }
 }
 
+fn format_time_remaining(resets_at: Option<std::time::SystemTime>) -> String {
+    let resets_at = match resets_at {
+        Some(t) => t,
+        None => return "--".to_string(),
+    };
+
+    let now = std::time::SystemTime::now();
+    let remaining = match resets_at.duration_since(now) {
+        Ok(d) => d,
+        Err(_) => return "0h".to_string(),
+    };
+
+    let total_secs = remaining.as_secs();
+    let days = total_secs / 86400;
+    let hours = (total_secs % 86400) / 3600;
+    let minutes = (total_secs % 3600) / 60;
+
+    if days > 0 {
+        format!("{}d{}h", days, hours)
+    } else if hours > 0 {
+        let frac = minutes as f64 / 60.0;
+        format!("{:.1}h", hours as f64 + frac)
+    } else {
+        format!("{}min", minutes.max(1))
+    }
+}
+
 fn refresh_usage_texts(state: &mut AppState) {
     if !state.last_poll_ok {
         return;
     }
 
     if state.show_kimi {
-        state.kimi_session_text = format!("{:.0}%", state.kimi_session_percent);
-        state.kimi_weekly_text = format!("{:.0}%", state.kimi_weekly_percent);
+        state.kimi_session_text = format_time_remaining(state.kimi_session_resets_at);
+        state.kimi_weekly_text = format_time_remaining(state.kimi_weekly_resets_at);
     }
 
     if state.show_claude_code {
-        state.session_text = format!("{:.0}%", state.session_percent);
-        state.weekly_text = format!("{:.0}%", state.weekly_percent);
+        state.session_text = format_time_remaining(state.session_resets_at);
+        state.weekly_text = format_time_remaining(state.weekly_resets_at);
     }
 
     if state.show_codex {
-        state.codex_session_text = format!("{:.0}%", state.codex_session_percent);
-        state.codex_weekly_text = format!("{:.0}%", state.codex_weekly_percent);
+        state.codex_session_text = format_time_remaining(state.codex_session_resets_at);
+        state.codex_weekly_text = format_time_remaining(state.codex_weekly_resets_at);
     }
 }
 
@@ -844,7 +877,7 @@ const DIVIDER_RIGHT_MARGIN: i32 = 10;
 const LABEL_WIDTH: i32 = 18;
 const LABEL_RIGHT_MARGIN: i32 = 10;
 const BAR_RIGHT_MARGIN: i32 = 4;
-const TEXT_WIDTH: i32 = 62;
+const TEXT_WIDTH: i32 = 55;
 const MODEL_RIGHT_MARGIN: i32 = 5;
 const RIGHT_MARGIN: i32 = 1;
 const WIDGET_HEIGHT: i32 = 46;
@@ -1046,19 +1079,25 @@ pub fn run() {
                 install_channel,
                 session_percent: 0.0,
                 session_text: "--".to_string(),
+                session_resets_at: None,
                 weekly_percent: 0.0,
                 weekly_text: "--".to_string(),
+                weekly_resets_at: None,
                 codex_session_percent: 0.0,
                 codex_session_text: "--".to_string(),
+                codex_session_resets_at: None,
                 codex_weekly_percent: 0.0,
                 codex_weekly_text: "--".to_string(),
+                codex_weekly_resets_at: None,
                 show_claude_code: settings.show_claude_code,
                 show_codex: settings.show_codex,
 
                 kimi_session_percent: 0.0,
                 kimi_session_text: "--".to_string(),
+                kimi_session_resets_at: None,
                 kimi_weekly_percent: 0.0,
                 kimi_weekly_text: "--".to_string(),
+                kimi_weekly_resets_at: None,
                 show_kimi: settings.show_kimi,
 
                 data: None,
@@ -1483,7 +1522,7 @@ fn paint_content(
             row1_y,
             is_dark,
             text_color,
-            strings.session_window,
+            "5h",
             session_pct,
             session_text,
             codex_session_pct,
@@ -1504,7 +1543,7 @@ fn paint_content(
             row2_y,
             is_dark,
             text_color,
-            strings.weekly_window,
+            "7d",
             weekly_pct,
             weekly_text,
             codex_weekly_pct,
@@ -1564,6 +1603,8 @@ fn do_poll(send_hwnd: SendHwnd) {
                         if let Some(data) = &result.data {
                             s.kimi_session_percent = data.session.percentage;
                             s.kimi_weekly_percent = data.weekly.percentage;
+                            s.kimi_session_resets_at = data.session.resets_at;
+                            s.kimi_weekly_resets_at = data.weekly.resets_at;
                             any_ok = true;
                         }
                         if result.error.is_some() { any_error = true; }
@@ -1572,6 +1613,8 @@ fn do_poll(send_hwnd: SendHwnd) {
                         if let Some(data) = &result.data {
                             s.session_percent = data.session.percentage;
                             s.weekly_percent = data.weekly.percentage;
+                            s.session_resets_at = data.session.resets_at;
+                            s.weekly_resets_at = data.weekly.resets_at;
                             any_ok = true;
                         }
                         if result.error.is_some() { any_error = true; }
@@ -1580,6 +1623,8 @@ fn do_poll(send_hwnd: SendHwnd) {
                         if let Some(data) = &result.data {
                             s.codex_session_percent = data.session.percentage;
                             s.codex_weekly_percent = data.weekly.percentage;
+                            s.codex_session_resets_at = data.session.resets_at;
+                            s.codex_weekly_resets_at = data.weekly.resets_at;
                             any_ok = true;
                         }
                         if result.error.is_some() { any_error = true; }

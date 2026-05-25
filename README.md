@@ -3,101 +3,42 @@
 
 # Kimi Code Usage Monitor
 
-A lightweight Windows taskbar widget for monitoring **Kimi Code Plan** usage, with optional Claude Code and Codex usage display.
+一款轻量级的 Windows 任务栏小组件，用于实时监控 **Kimi Code Plan** 的用量配额和速率限制，同时可选显示 Claude Code 和 Codex 的用量信息。
 
-Forked from [Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor) by CodeZeno.
+> 本项目基于 [Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor) 进行 fork 和二次开发，感谢原作者 [CodeZeno](https://codezeno.com.au) 的开源贡献。
 
-## What You Get
+---
 
-- A **5h** bar for your current 5-hour Kimi rate limit (200 requests / 5 hours)
-- A **Weekly** bar for your current weekly quota (1,024 / 2,048 / 7,168 requests depending on your plan)
-- Optional Claude Code and Codex usage bars alongside Kimi
-- A live countdown until each limit resets
-- A small native widget that lives directly in the Windows taskbar
-- System tray icon badges showing your enabled provider usage percentage
-- Left-click the tray icon to toggle the taskbar widget on or off
-- Right-click options for refresh, displayed providers, update frequency, language, startup, and updates
-- Simplified Chinese UI support
+## 功能特性
 
-## Who This Is For
+- **实时用量监控**：任务栏嵌入小组件，直观显示当前用量进度
+- **双维度限额显示**：
+  - `5h` — 当前 5 小时速率限制（200 请求 / 5 小时）
+  - `7d` — 当前周配额（根据订阅计划：1,024 / 2,048 / 7,168 请求）
+- **重置倒计时**：进度条右侧实时显示距离限额重置的剩余时间
+- **多 Provider 支持**：可选同时显示 Claude Code 和 Codex 用量（默认关闭）
+- **系统托盘图标**：显示当前用量百分比徽章，悬停查看详情
+- **左键切换显示**：点击托盘图标快速显示/隐藏任务栏小组件
+- **右键丰富菜单**：刷新、Provider 切换、更新频率、语言、开机启动、检查更新
+- **简体中文界面**：完整的中文化 UI 支持
 
-This app is for Windows users who use **Kimi Code** (https://www.kimi.com/code) and want to keep an eye on their usage limits without opening the browser.
+---
 
-Claude Code and Codex support is optional. To show Claude or Codex usage, enable them from the right-click **Providers** menu.
+## 系统要求
 
-## Requirements
+- Windows 10 或 Windows 11
+- 有效的 Kimi `kimi-auth` JWT Token（见下方配置说明）
+- 可选：Claude Code 或 Codex CLI（如需显示对应用量）
 
-- Windows 10 or Windows 11
-- A valid Kimi `kimi-auth` JWT token (see Setup below)
-- Optional: Claude Code (CLI or App) installed and authenticated
-- Optional: Codex CLI installed and authenticated
+---
 
-## Install
+## 安装
 
-Download the latest `kimi-code-usage-monitor.exe` from the [Releases](https://github.com/KamingChanCN/Kimi-Code-Usage-Monitor/releases) page and run it directly.
+### 方式一：直接下载（推荐）
 
-## Setup
+从 [Releases](https://github.com/KamingChanCN/Kimi-Code-Usage-Monitor/releases) 页面下载最新版 `kimi-code-usage-monitor.exe`，双击运行即可。
 
-### Getting Your Kimi Auth Token
-
-1. Open https://www.kimi.com/code/console in your browser
-2. Open Developer Tools (F12)
-3. Go to **Application** → **Cookies**
-4. Find the `kimi-auth` cookie and copy its value (a JWT token)
-5. Create or edit the settings file at:
-   ```
-   %APPDATA%\KimiCodeUsageMonitor\settings.json
-   ```
-6. Add your token:
-   ```json
-   {
-     "kimi_auth_token": "eyJhbGciOiJIUzI1NiIs..."
-   }
-   ```
-
-### Providers Menu
-
-Use the right-click **Providers** menu to choose what the widget displays:
-
-- **Kimi** is enabled by default
-- **Claude Code** can be enabled alongside Kimi
-- **Codex** can be enabled alongside Kimi
-
-When multiple providers are shown, each has its own usage bar and matching usage text color.
-
-### System Tray Icon
-
-The tray icon shows your current usage as a percentage badge.
-
-If multiple providers are enabled, the app shows a tray icon for each. The Kimi tray icon uses a purple (#8B5CF6) badge style.
-
-Hovering over a tray icon shows the usage values for that provider.
-
-## Diagnostics
-
-If you need to troubleshoot startup or visibility issues, run:
-
-```powershell
-kimi-code-usage-monitor --diagnose
-```
-
-This writes a log file to:
-
-```text
-%TEMP%\kimi-code-usage-monitor.log
-```
-
-Settings are saved to:
-
-```text
-%APPDATA%\KimiCodeUsageMonitor\settings.json
-```
-
-## Building from Source
-
-Requirements:
-- Rust toolchain (https://rustup.rs/)
-- Windows 10 SDK (for Win32 API)
+### 方式二：从源码构建
 
 ```powershell
 git clone https://github.com/KamingChanCN/Kimi-Code-Usage-Monitor.git
@@ -105,51 +46,140 @@ cd Kimi-Code-Usage-Monitor
 cargo build --release
 ```
 
-The release binary will be at:
+构建完成后，可执行文件位于 `target\release\kimi-code-usage-monitor.exe`。
+
+---
+
+## 配置
+
+### 获取 Kimi Auth Token
+
+1. 打开浏览器访问 https://www.kimi.com/code/console
+2. 按 `F12` 打开开发者工具
+3. 切换到 **Application** → **Cookies**
+4. 找到 `kimi-auth` Cookie，复制其值（一串 JWT Token）
+5. 创建或编辑配置文件：
+   ```
+   %APPDATA%\KimiCodeUsageMonitor\settings.json
+   ```
+6. 填入你的 Token：
+   ```json
+   {
+     "kimi_auth_token": "eyJhbGciOiJIUzUxMiIs..."
+   }
+   ```
+7. 右键点击托盘图标选择 **刷新**，或重启应用生效
+
+### Providers 菜单
+
+右键托盘图标，选择 **Providers** 子菜单切换显示的 Provider：
+
+- **Kimi** — 默认启用，紫色主题
+- **Claude Code** — 可选启用
+- **Codex** — 可选启用
+
+同时启用多个 Provider 时，每个会显示独立的用量进度条和对应颜色。
+
+---
+
+## 界面说明
+
 ```
-target\release\kimi-code-usage-monitor.exe
+┌─────────────────────────────────────┐
+│  5h  ▓▓▓▓▓▓▓░░░  37min             │
+│  7d  ▓░░░░░░░░░░  4d18h             │
+└─────────────────────────────────────┘
 ```
 
-## Privacy And Security
+- **左侧标签**：`5h` 表示 5 小时速率限制，`7d` 表示周配额
+- **进度条**：已用配额的可视化表示
+- **右侧文本**：距离该限额重置的剩余时间
 
-This project is **open source**, so you can inspect exactly what it does.
+---
 
-What the app reads:
-- Your Kimi `kimi-auth` token from `%APPDATA%\KimiCodeUsageMonitor\settings.json`
-- If Claude is enabled, your local Claude Code OAuth credentials
-- If Codex is enabled, your local Codex credentials
+## 故障排查
 
-What the app sends over the network:
-- Requests to Kimi's billing endpoint to read your usage and rate-limit information
-- Requests to Anthropic's Claude endpoints (if Claude is enabled)
-- Requests to ChatGPT's Codex usage endpoint (if Codex is enabled)
-- Requests to GitHub only if you use the app's update check feature
+### 应用无法获取用量数据
 
-What the app stores locally:
-- Widget position
-- Polling frequency
-- Language preference
-- Last update check time
-- Displayed provider preferences
-- Your Kimi auth token (in the settings file you create)
+1. 确认 `settings.json` 中的 `kimi_auth_token` 是否有效
+2. Token 可能已过期，重新从浏览器获取最新值
+3. 右键托盘图标选择 **刷新**
 
-What it does **not** do:
-- It does not send your credentials to any server other than the official provider APIs
-- It does not use a separate backend service
-- It does not collect analytics or telemetry
-- It does not upload your project files
+### 任务栏小组件不显示
 
-## How It Works
+运行诊断模式查看详细日志：
 
-The monitor:
+```powershell
+kimi-code-usage-monitor --diagnose
+```
 
-1. Reads your Kimi auth token from the settings file
-2. Calls Kimi's internal billing API to fetch usage data
-3. Shows the result directly in the Windows taskbar
-4. Refreshes periodically in the background
+日志文件保存位置：
+```
+%TEMP%\kimi-code-usage-monitor.log
+```
 
-## License
+### 设置文件位置
 
-This project is licensed under MIT.
+```
+%APPDATA%\KimiCodeUsageMonitor\settings.json
+```
 
-The original [Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor) was created by [CodeZeno](https://codezeno.com.au).
+---
+
+## 隐私与安全
+
+本项目**完全开源**，你可以审查所有代码。
+
+**应用读取的内容：**
+- 你的 Kimi `kimi-auth` Token（从你手动创建的配置文件中读取）
+- 如启用 Claude，读取本地 Claude Code OAuth 凭据
+- 如启用 Codex，读取本地 Codex 凭据
+
+**网络请求：**
+- 向 Kimi 官方计费端点请求用量数据
+- 如启用 Claude/Codex，向对应官方 API 请求数据
+- 仅在手动检查更新时向 GitHub 发送请求
+
+**本地存储：**
+- 小组件位置
+- 轮询频率
+- 语言偏好
+- 更新检查时间
+- Provider 显示偏好
+- Kimi auth Token（由你自行管理在配置文件中）
+
+**应用不会：**
+- 向除官方 API 之外的任何服务器发送你的凭据
+- 使用独立后端服务
+- 收集分析或遥测数据
+- 上传你的项目文件
+
+---
+
+## 技术架构
+
+| 组件 | 技术 |
+|------|------|
+| 语言 | Rust 2021 Edition |
+| Win32 API | windows-rs 0.58 |
+| HTTP 客户端 | ureq + native-tls |
+| JSON 处理 | serde_json |
+| 架构模式 | Provider Trait（支持多平台扩展） |
+
+---
+
+## 开源协议
+
+本项目采用 **MIT 协议** 开源。
+
+原始项目 [Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor) 由 [CodeZeno](https://codezeno.com.au) 创建。
+
+---
+
+## 贡献
+
+欢迎提交 Issue 和 PR！如果你发现了 bug 或有新功能建议，请通过 GitHub Issues 反馈。
+
+---
+
+[English README](README_EN.md)

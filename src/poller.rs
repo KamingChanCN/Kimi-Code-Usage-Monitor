@@ -20,16 +20,27 @@ pub fn poll_providers(providers: &[&dyn Provider]) -> Vec<ProviderResult> {
     providers
         .iter()
         .map(|p| match p.fetch_usage() {
-            Ok(data) => ProviderResult {
-                id: p.id(),
-                data: Some(data),
-                error: None,
-            },
-            Err(error) => ProviderResult {
-                id: p.id(),
-                data: None,
-                error: Some(error),
-            },
+            Ok(data) => {
+                diagnose::log(format!(
+                    "poll_providers: {} ok — session={:.1}% weekly={:.1}%",
+                    p.id(),
+                    data.session.percentage,
+                    data.weekly.percentage
+                ));
+                ProviderResult {
+                    id: p.id(),
+                    data: Some(data),
+                    error: None,
+                }
+            }
+            Err(error) => {
+                diagnose::log(format!("poll_providers: {} error — {:?}", p.id(), error));
+                ProviderResult {
+                    id: p.id(),
+                    data: None,
+                    error: Some(error),
+                }
+            }
         })
         .collect()
 }

@@ -31,7 +31,7 @@ struct KimiLimitItem {
 struct KimiLimitWindow {
     #[allow(dead_code)]
     duration: u64,
-    #[allow(dead_code)]
+    #[serde(rename = "timeUnit")]
     time_unit: String,
 }
 
@@ -40,6 +40,7 @@ struct KimiUsageDetail {
     limit: String,
     used: String,
     remaining: String,
+    #[serde(rename = "resetTime")]
     reset_time: String,
 }
 
