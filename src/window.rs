@@ -66,6 +66,12 @@ struct AppState {
     show_claude_code: bool,
     show_codex: bool,
 
+    kimi_session_percent: f64,
+    kimi_session_text: String,
+    kimi_weekly_percent: f64,
+    kimi_weekly_text: String,
+    show_kimi: bool,
+
     data: Option<AppUsageData>,
 
     poll_interval_ms: u32,
@@ -119,6 +125,7 @@ const IDM_LANG_GERMAN: u16 = 45;
 const IDM_LANG_JAPANESE: u16 = 46;
 const IDM_LANG_KOREAN: u16 = 47;
 const IDM_LANG_TRADITIONAL_CHINESE: u16 = 48;
+const IDM_MODEL_KIMI: u16 = 62;
 const IDM_MODEL_CLAUDE_CODE: u16 = 60;
 const IDM_MODEL_CODEX: u16 = 61;
 
@@ -193,7 +200,7 @@ fn lock_state() -> MutexGuard<'static, Option<AppState>> {
 fn settings_path() -> PathBuf {
     let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
     PathBuf::from(appdata)
-        .join("ClaudeCodeUsageMonitor")
+        .join("KimiCodeUsageMonitor")
         .join("settings.json")
 }
 
@@ -209,6 +216,8 @@ struct SettingsFile {
     last_update_check_unix: Option<u64>,
     #[serde(default = "default_widget_visible")]
     widget_visible: bool,
+    #[serde(default = "default_show_kimi")]
+    show_kimi: bool,
     #[serde(default = "default_show_claude_code")]
     show_claude_code: bool,
     #[serde(default = "default_show_codex")]
@@ -223,7 +232,8 @@ impl Default for SettingsFile {
             language: None,
             last_update_check_unix: None,
             widget_visible: true,
-            show_claude_code: true,
+            show_kimi: true,
+            show_claude_code: false,
             show_codex: false,
         }
     }
@@ -237,8 +247,12 @@ fn default_widget_visible() -> bool {
     true
 }
 
-fn default_show_claude_code() -> bool {
+fn default_show_kimi() -> bool {
     true
+}
+
+fn default_show_claude_code() -> bool {
+    false
 }
 
 fn default_show_codex() -> bool {
@@ -251,8 +265,8 @@ fn load_settings() -> SettingsFile {
         Err(_) => return SettingsFile::default(),
     };
     let mut settings: SettingsFile = serde_json::from_str(&content).unwrap_or_default();
-    if !settings.show_claude_code && !settings.show_codex {
-        settings.show_claude_code = true;
+    if !settings.show_kimi && !settings.show_claude_code && !settings.show_codex {
+        settings.show_kimi = true;
     }
     settings
 }
@@ -278,6 +292,7 @@ fn save_state_settings() {
                 .map(|language| language.code().to_string()),
             last_update_check_unix: s.last_update_check_unix,
             widget_visible: s.widget_visible,
+            show_kimi: s.show_kimi,
             show_claude_code: s.show_claude_code,
             show_codex: s.show_codex,
         });
@@ -289,6 +304,18 @@ fn tray_icon_data_from_state() -> Vec<tray_icon::TrayIconData> {
     match state.as_ref() {
         Some(s) if s.last_poll_ok => {
             let mut icons = Vec::new();
+            if s.show_kimi {
+                icons.push(tray_icon::TrayIconData {
+                    kind: tray_icon::TrayIconKind::Kimi,
+                    percent: Some(s.kimi_session_percent),
+                    tooltip: format!(
+                        "{} 5h: {} | 7d: {}",
+                        s.language.strings().kimi_model,
+                        s.kimi_session_text,
+                        s.kimi_weekly_text
+                    ),
+                });
+            }
             if s.show_claude_code {
                 icons.push(tray_icon::TrayIconData {
                     kind: tray_icon::TrayIconKind::Claude,
@@ -317,6 +344,13 @@ fn tray_icon_data_from_state() -> Vec<tray_icon::TrayIconData> {
         }
         Some(s) => {
             let mut icons = Vec::new();
+            if s.show_kimi {
+                icons.push(tray_icon::TrayIconData {
+                    kind: tray_icon::TrayIconKind::Kimi,
+                    percent: None,
+                    tooltip: s.language.strings().kimi_window_title.to_string(),
+                });
+            }
             if s.show_claude_code {
                 icons.push(tray_icon::TrayIconData {
                     kind: tray_icon::TrayIconKind::Claude,
@@ -412,25 +446,19 @@ fn refresh_usage_texts(state: &mut AppState) {
         return;
     }
 
-    let strings = state.language.strings();
-    let Some(data) = state.data.as_ref() else {
-        return;
-    };
-
-    if let Some(claude_code) = data.claude_code.as_ref() {
-        state.session_text = poller::format_line(&claude_code.session, strings);
-        state.weekly_text = poller::format_line(&claude_code.weekly, strings);
-    } else if state.show_claude_code {
-        state.session_text = "!".to_string();
-        state.weekly_text = "!".to_string();
+    if state.show_kimi {
+        state.kimi_session_text = format!("{:.0}%", state.kimi_session_percent);
+        state.kimi_weekly_text = format!("{:.0}%", state.kimi_weekly_percent);
     }
 
-    if let Some(codex) = data.codex.as_ref() {
-        state.codex_session_text = poller::format_line(&codex.session, strings);
-        state.codex_weekly_text = poller::format_line(&codex.weekly, strings);
-    } else if state.show_codex {
-        state.codex_session_text = "!".to_string();
-        state.codex_weekly_text = "!".to_string();
+    if state.show_claude_code {
+        state.session_text = format!("{:.0}%", state.session_percent);
+        state.weekly_text = format!("{:.0}%", state.weekly_percent);
+    }
+
+    if state.show_codex {
+        state.codex_session_text = format!("{:.0}%", state.codex_session_percent);
+        state.codex_weekly_text = format!("{:.0}%", state.codex_weekly_percent);
     }
 }
 
@@ -690,7 +718,7 @@ fn begin_winget_update(hwnd: HWND) {
 }
 
 const STARTUP_REGISTRY_PATH: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const STARTUP_REGISTRY_KEY: &str = "ClaudeCodeUsageMonitor";
+const STARTUP_REGISTRY_KEY: &str = "KimiCodeUsageMonitor";
 
 /// Returns true only if the startup registry value points to this executable.
 fn is_startup_enabled() -> bool {
@@ -820,8 +848,8 @@ const MODEL_RIGHT_MARGIN: i32 = 5;
 const RIGHT_MARGIN: i32 = 1;
 const WIDGET_HEIGHT: i32 = 46;
 
-fn active_model_count(show_claude_code: bool, show_codex: bool) -> i32 {
-    (show_claude_code as i32 + show_codex as i32).max(1)
+fn active_model_count(show_kimi: bool, show_claude_code: bool, show_codex: bool) -> i32 {
+    (show_kimi as i32 + show_claude_code as i32 + show_codex as i32).max(1)
 }
 
 fn row_bar_segment_count(active_models: i32) -> i32 {
@@ -848,7 +876,7 @@ fn total_widget_width_for(active_models: i32) -> i32 {
 }
 
 fn total_widget_width_for_state(state: &AppState) -> i32 {
-    total_widget_width_for(active_model_count(state.show_claude_code, state.show_codex))
+    total_widget_width_for(active_model_count(state.show_kimi, state.show_claude_code, state.show_codex))
 }
 
 fn total_widget_width() -> i32 {
@@ -856,7 +884,7 @@ fn total_widget_width() -> i32 {
         let state = lock_state();
         state
             .as_ref()
-            .map(|s| active_model_count(s.show_claude_code, s.show_codex))
+            .map(|s| active_model_count(s.show_kimi, s.show_claude_code, s.show_codex))
             .unwrap_or(1)
     };
     total_widget_width_for(active_models)
@@ -890,6 +918,18 @@ fn codex_usage_text_color(is_dark: bool) -> Color {
     }
 }
 
+fn kimi_accent_color() -> Color {
+    Color::from_hex("#8B5CF6")
+}
+
+fn kimi_usage_text_color(is_dark: bool) -> Color {
+    if is_dark {
+        Color::from_hex("#A78BFA")
+    } else {
+        Color::from_hex("#7C3AED")
+    }
+}
+
 pub fn run() {
     // Enable Per-Monitor DPI Awareness V2 for crisp rendering at any scale factor
     unsafe {
@@ -899,7 +939,7 @@ pub fn run() {
     diagnose::log("window::run started");
 
     // Single-instance guard: silently exit if another instance is running
-    let mutex_name = native_interop::wide_str("Global\\ClaudeCodeUsageMonitor");
+    let mutex_name = native_interop::wide_str("Global\\KimiCodeUsageMonitor");
     let _mutex = unsafe {
         let handle = CreateMutexW(None, false, PCWSTR::from_raw(mutex_name.as_ptr()));
         match handle {
@@ -920,7 +960,7 @@ pub fn run() {
         }
     };
 
-    let class_name = native_interop::wide_str("ClaudeCodeUsageMonitor");
+    let class_name = native_interop::wide_str("KimiCodeUsageMonitor");
 
     unsafe {
         let hinstance = GetModuleHandleW(PCWSTR::null()).unwrap();
@@ -952,7 +992,7 @@ pub fn run() {
         // Create as layered popup (will be reparented into taskbar)
         let title = native_interop::wide_str(language.strings().window_title);
         let initial_model_count =
-            active_model_count(settings.show_claude_code, settings.show_codex);
+            active_model_count(settings.show_kimi, settings.show_claude_code, settings.show_codex);
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
             PCWSTR::from_raw(class_name.as_ptr()),
@@ -1013,6 +1053,13 @@ pub fn run() {
                 codex_weekly_text: "--".to_string(),
                 show_claude_code: settings.show_claude_code,
                 show_codex: settings.show_codex,
+
+                kimi_session_percent: 0.0,
+                kimi_session_text: "--".to_string(),
+                kimi_weekly_percent: 0.0,
+                kimi_weekly_text: "--".to_string(),
+                show_kimi: settings.show_kimi,
+
                 data: None,
                 poll_interval_ms: settings.poll_interval_ms,
                 retry_count: 0,
@@ -1150,8 +1197,13 @@ fn render_layered() {
         codex_session_text,
         codex_weekly_pct,
         codex_weekly_text,
+        kimi_session_pct,
+        kimi_session_text,
+        kimi_weekly_pct,
+        kimi_weekly_text,
         show_claude_code,
         show_codex,
+        show_kimi,
     ) = {
         let state = lock_state();
         match state.as_ref() {
@@ -1168,8 +1220,13 @@ fn render_layered() {
                 s.codex_session_text.clone(),
                 s.codex_weekly_percent,
                 s.codex_weekly_text.clone(),
+                s.kimi_session_percent,
+                s.kimi_session_text.clone(),
+                s.kimi_weekly_percent,
+                s.kimi_weekly_text.clone(),
                 s.show_claude_code,
                 s.show_codex,
+                s.show_kimi,
             ),
             None => return,
         }
@@ -1190,6 +1247,7 @@ fn render_layered() {
 
     let accent = claude_accent_color();
     let codex_accent = codex_accent_color(is_dark);
+    let kimi_accent = kimi_accent_color();
     let track = if is_dark {
         Color::from_hex("#444444")
     } else {
@@ -1257,9 +1315,15 @@ fn render_layered() {
             &codex_session_text,
             codex_weekly_pct,
             &codex_weekly_text,
+            kimi_session_pct,
+            &kimi_session_text,
+            kimi_weekly_pct,
+            &kimi_weekly_text,
             show_claude_code,
             show_codex,
+            show_kimi,
             &codex_accent,
+            &kimi_accent,
         );
 
         // Background pixels → alpha 1 (nearly invisible but still hittable for right-click).
@@ -1327,9 +1391,15 @@ fn paint_content(
     codex_session_text: &str,
     codex_weekly_pct: f64,
     codex_weekly_text: &str,
+    kimi_session_pct: f64,
+    kimi_session_text: &str,
+    kimi_weekly_pct: f64,
+    kimi_weekly_text: &str,
     show_claude_code: bool,
     show_codex: bool,
+    show_kimi: bool,
     codex_accent: &Color,
+    kimi_accent: &Color,
 ) {
     unsafe {
         let client_rect = RECT {
@@ -1417,10 +1487,14 @@ fn paint_content(
             session_text,
             codex_session_pct,
             codex_session_text,
+            kimi_session_pct,
+            kimi_session_text,
             show_claude_code,
             show_codex,
+            show_kimi,
             accent,
             codex_accent,
+            kimi_accent,
             track,
         );
         draw_row(
@@ -1434,10 +1508,14 @@ fn paint_content(
             weekly_text,
             codex_weekly_pct,
             codex_weekly_text,
+            kimi_weekly_pct,
+            kimi_weekly_text,
             show_claude_code,
             show_codex,
+            show_kimi,
             accent,
             codex_accent,
+            kimi_accent,
             track,
         );
 
@@ -1448,156 +1526,88 @@ fn paint_content(
 
 fn do_poll(send_hwnd: SendHwnd) {
     let hwnd = send_hwnd.to_hwnd();
-    let (show_claude_code, show_codex) = {
-        let state = lock_state();
-        state
-            .as_ref()
-            .map(|s| (s.show_claude_code, s.show_codex))
-            .unwrap_or((true, false))
-    };
 
-    match poller::poll(show_claude_code, show_codex) {
-        Ok(data) => {
-            let mut state = lock_state();
-            if let Some(s) = state.as_mut() {
-                if let Some(claude_code) = data.claude_code.as_ref() {
-                    s.session_percent = claude_code.session.percentage;
-                    s.weekly_percent = claude_code.weekly.percentage;
-                } else if s.show_claude_code {
-                    s.session_percent = 0.0;
-                    s.weekly_percent = 0.0;
-                }
-                if let Some(codex) = data.codex.as_ref() {
-                    s.codex_session_percent = codex.session.percentage;
-                    s.codex_weekly_percent = codex.weekly.percentage;
-                } else if s.show_codex {
-                    s.codex_session_percent = 0.0;
-                    s.codex_weekly_percent = 0.0;
-                }
-                // Stop fast-poll if reset data is now fresh
-                if !poller::app_is_past_reset(&data) {
-                    unsafe {
-                        let _ = KillTimer(hwnd, TIMER_RESET_POLL);
+    let mut registry = crate::providers::ProviderRegistry::new();
+    // Register providers
+    registry.register(Box::new(crate::providers::kimi::KimiProvider::new()));
+    registry.register(Box::new(crate::providers::claude::ClaudeProvider));
+    registry.register(Box::new(crate::providers::codex::CodexProvider));
+
+    let enabled: Vec<&dyn crate::providers::Provider> = registry.all().iter()
+        .filter(|p| {
+            let state = lock_state();
+            match state.as_ref() {
+                Some(s) => match p.id() {
+                    "kimi" => s.show_kimi,
+                    "claude" => s.show_claude_code,
+                    "codex" => s.show_codex,
+                    _ => false,
+                },
+                None => p.default_enabled(),
+            }
+        })
+        .map(|p| p.as_ref())
+        .collect();
+
+    let results = poller::poll_providers(&enabled);
+
+    {
+        let mut state = lock_state();
+        if let Some(s) = state.as_mut() {
+            let mut any_ok = false;
+            let mut any_error = false;
+
+            for result in &results {
+                match result.id {
+                    "kimi" => {
+                        if let Some(data) = &result.data {
+                            s.kimi_session_percent = data.session.percentage;
+                            s.kimi_weekly_percent = data.weekly.percentage;
+                            any_ok = true;
+                        }
+                        if result.error.is_some() { any_error = true; }
                     }
-                }
-
-                s.data = Some(data);
-                s.last_poll_ok = true;
-                refresh_usage_texts(s);
-
-                // Recovered from errors — restore normal poll interval
-                if s.retry_count > 0 {
-                    s.retry_count = 0;
-                    let interval = s.poll_interval_ms;
-                    unsafe {
-                        SetTimer(hwnd, TIMER_POLL, interval, None);
+                    "claude" => {
+                        if let Some(data) = &result.data {
+                            s.session_percent = data.session.percentage;
+                            s.weekly_percent = data.weekly.percentage;
+                            any_ok = true;
+                        }
+                        if result.error.is_some() { any_error = true; }
                     }
+                    "codex" => {
+                        if let Some(data) = &result.data {
+                            s.codex_session_percent = data.session.percentage;
+                            s.codex_weekly_percent = data.weekly.percentage;
+                            any_ok = true;
+                        }
+                        if result.error.is_some() { any_error = true; }
+                    }
+                    _ => {}
                 }
-                s.force_notify_auth_error = false;
-                s.auth_error_paused_polling = false;
-                s.auth_watch_mode = poller::CredentialWatchMode::ActiveSource;
-                s.auth_watch_snapshot.clear();
             }
 
-            unsafe {
-                let _ = PostMessageW(hwnd, WM_APP_USAGE_UPDATED, WPARAM(0), LPARAM(0));
+            s.last_poll_ok = any_ok || results.is_empty();
+            s.data = None; // Provider results are stored directly in state fields
+            refresh_usage_texts(s);
+
+            // Recovered from errors — restore normal poll interval
+            if s.retry_count > 0 && !any_error {
+                s.retry_count = 0;
+                let interval = s.poll_interval_ms;
+                unsafe {
+                    let _ = SetTimer(hwnd, TIMER_POLL, interval, None);
+                }
             }
+            s.force_notify_auth_error = false;
+            s.auth_error_paused_polling = false;
+            s.auth_watch_mode = poller::CredentialWatchMode::ActiveSource;
+            s.auth_watch_snapshot.clear();
         }
-        Err(e) => {
-            let auth_watch = match e {
-                poller::PollError::AuthRequired | poller::PollError::TokenExpired => Some((
-                    poller::CredentialWatchMode::ActiveSource,
-                    poller::credential_watch_snapshot(poller::CredentialWatchMode::ActiveSource),
-                )),
-                poller::PollError::NoCredentials => Some((
-                    poller::CredentialWatchMode::AllSources,
-                    poller::credential_watch_snapshot(poller::CredentialWatchMode::AllSources),
-                )),
-                poller::PollError::RequestFailed => None,
-            };
-            // Distinguish auth-required errors from transient errors.
-            let notify_auth_error = {
-                let mut state = lock_state();
-                let mut should_notify = false;
-                if let Some(s) = state.as_mut() {
-                    s.last_poll_ok = false;
-                    match auth_watch {
-                        Some((watch_mode, watch_snapshot)) => {
-                            // Only show the balloon on the first failure so it doesn't spam.
-                            if s.retry_count == 0 || s.force_notify_auth_error {
-                                should_notify = true;
-                            }
-                            s.force_notify_auth_error = false;
-                            s.auth_error_paused_polling = true;
-                            s.auth_watch_mode = watch_mode;
-                            s.auth_watch_snapshot = watch_snapshot;
-                            s.session_text = "!".to_string();
-                            s.weekly_text = "!".to_string();
-                            s.codex_session_text = "!".to_string();
-                            s.codex_weekly_text = "!".to_string();
-                            s.retry_count = s.retry_count.saturating_add(1);
-                            unsafe {
-                                let _ = KillTimer(hwnd, TIMER_POLL);
-                                let _ = KillTimer(hwnd, TIMER_RESET_POLL);
-                                let _ = KillTimer(hwnd, TIMER_COUNTDOWN);
-                                SetTimer(hwnd, TIMER_POLL, s.poll_interval_ms, None);
-                            }
-                        }
-                        _ => {
-                            // Transient network / credential-missing errors: exponential backoff.
-                            s.force_notify_auth_error = false;
-                            s.auth_error_paused_polling = false;
-                            s.auth_watch_mode = poller::CredentialWatchMode::ActiveSource;
-                            s.auth_watch_snapshot.clear();
-                            s.session_text = "...".to_string();
-                            s.weekly_text = "...".to_string();
-                            s.codex_session_text = "...".to_string();
-                            s.codex_weekly_text = "...".to_string();
-                            s.retry_count = s.retry_count.saturating_add(1);
-                            let backoff = RETRY_BASE_MS.saturating_mul(
-                                1u32.checked_shl(s.retry_count - 1).unwrap_or(u32::MAX),
-                            );
-                            let retry_ms = backoff.min(s.poll_interval_ms);
-                            unsafe {
-                                let _ = KillTimer(hwnd, TIMER_RESET_POLL);
-                                SetTimer(hwnd, TIMER_POLL, retry_ms, None);
-                            }
-                        }
-                    }
-                }
-                should_notify
-            };
+    }
 
-            if notify_auth_error {
-                let balloon = {
-                    let state = lock_state();
-                    state.as_ref().map(|s| {
-                        if s.show_claude_code {
-                            (
-                                s.language.strings(),
-                                tray_icon::TrayIconKind::Claude,
-                                s.language.strings().token_expired_title,
-                                s.language.strings().token_expired_body,
-                            )
-                        } else {
-                            (
-                                s.language.strings(),
-                                tray_icon::TrayIconKind::Codex,
-                                s.language.strings().codex_token_expired_title,
-                                s.language.strings().codex_token_expired_body,
-                            )
-                        }
-                    })
-                };
-                if let Some((_strings, kind, title, body)) = balloon {
-                    tray_icon::notify_balloon(hwnd, kind, title, body);
-                }
-            }
-
-            unsafe {
-                let _ = PostMessageW(hwnd, WM_APP_USAGE_UPDATED, WPARAM(0), LPARAM(0));
-            }
-        }
+    unsafe {
+        let _ = PostMessageW(hwnd, WM_APP_USAGE_UPDATED, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -1617,41 +1627,11 @@ fn schedule_countdown_timer() {
         return;
     }
 
-    let data = match &s.data {
-        Some(d) => d,
-        None => return,
-    };
-
-    // If a reset time has passed, poll every 5s to pick up fresh data
-    if poller::app_is_past_reset(data) {
-        unsafe {
-            SetTimer(hwnd, TIMER_RESET_POLL, 5_000, None);
-        }
-    }
-
-    let delays = [
-        data.claude_code
-            .as_ref()
-            .and_then(|usage| poller::time_until_display_change(usage.session.resets_at)),
-        data.claude_code
-            .as_ref()
-            .and_then(|usage| poller::time_until_display_change(usage.weekly.resets_at)),
-        data.codex
-            .as_ref()
-            .and_then(|usage| poller::time_until_display_change(usage.session.resets_at)),
-        data.codex
-            .as_ref()
-            .and_then(|usage| poller::time_until_display_change(usage.weekly.resets_at)),
-    ];
-    let min_delay = delays.into_iter().flatten().min();
-
-    let ms = min_delay
-        .unwrap_or(Duration::from_secs(60))
-        .as_millis()
-        .max(1000) as u32;
-
+    // With provider-based polling, we no longer store reset times in AppUsageData.
+    // Schedule a simple 60-second countdown to refresh display text.
     unsafe {
-        SetTimer(hwnd, TIMER_COUNTDOWN, ms, None);
+        let _ = KillTimer(hwnd, TIMER_RESET_POLL);
+        SetTimer(hwnd, TIMER_COUNTDOWN, 60_000, None);
     }
 }
 
@@ -2136,6 +2116,8 @@ unsafe extern "system" fn wnd_proc(
                             s.weekly_text = "...".to_string();
                             s.codex_session_text = "...".to_string();
                             s.codex_weekly_text = "...".to_string();
+                            s.kimi_session_text = "...".to_string();
+                            s.kimi_weekly_text = "...".to_string();
                             s.force_notify_auth_error = true;
                         }
                     }
@@ -2218,18 +2200,23 @@ unsafe extern "system" fn wnd_proc(
                     // Reset the poll timer with the new interval
                     SetTimer(hwnd, TIMER_POLL, new_interval, None);
                 }
-                IDM_MODEL_CLAUDE_CODE | IDM_MODEL_CODEX => {
+                IDM_MODEL_KIMI | IDM_MODEL_CLAUDE_CODE | IDM_MODEL_CODEX => {
                     {
                         let mut state = lock_state();
                         if let Some(s) = state.as_mut() {
                             match id {
+                                IDM_MODEL_KIMI => {
+                                    if s.show_claude_code || s.show_codex || !s.show_kimi {
+                                        s.show_kimi = !s.show_kimi;
+                                    }
+                                }
                                 IDM_MODEL_CLAUDE_CODE => {
-                                    if s.show_codex || !s.show_claude_code {
+                                    if s.show_kimi || s.show_codex || !s.show_claude_code {
                                         s.show_claude_code = !s.show_claude_code;
                                     }
                                 }
                                 IDM_MODEL_CODEX => {
-                                    if s.show_claude_code || !s.show_codex {
+                                    if s.show_kimi || s.show_claude_code || !s.show_codex {
                                         s.show_codex = !s.show_codex;
                                     }
                                 }
@@ -2239,6 +2226,8 @@ unsafe extern "system" fn wnd_proc(
                             s.weekly_text = "...".to_string();
                             s.codex_session_text = "...".to_string();
                             s.codex_weekly_text = "...".to_string();
+                            s.kimi_session_text = "...".to_string();
+                            s.kimi_weekly_text = "...".to_string();
                         }
                     }
                     save_state_settings();
@@ -2325,6 +2314,7 @@ fn show_context_menu(hwnd: HWND) {
             install_channel,
             update_status,
             widget_visible,
+            show_kimi,
             show_claude_code,
             show_codex,
         ) = {
@@ -2338,6 +2328,7 @@ fn show_context_menu(hwnd: HWND) {
                     s.install_channel,
                     s.update_status.clone(),
                     s.widget_visible,
+                    s.show_kimi,
                     s.show_claude_code,
                     s.show_codex,
                 ),
@@ -2350,6 +2341,7 @@ fn show_context_menu(hwnd: HWND) {
                     UpdateStatus::Idle,
                     true,
                     true,
+                    false,
                     false,
                 ),
             }
@@ -2396,8 +2388,21 @@ fn show_context_menu(hwnd: HWND) {
             PCWSTR::from_raw(freq_label.as_ptr()),
         );
 
-        // Models submenu
+        // Providers submenu
         let models_menu = CreatePopupMenu().unwrap();
+        let kimi_model = native_interop::wide_str(strings.kimi_model);
+        let kimi_flags = if show_kimi {
+            MF_CHECKED
+        } else {
+            MENU_ITEM_FLAGS(0)
+        };
+        let _ = AppendMenuW(
+            models_menu,
+            kimi_flags,
+            IDM_MODEL_KIMI as usize,
+            PCWSTR::from_raw(kimi_model.as_ptr()),
+        );
+
         let claude_model = native_interop::wide_str(strings.claude_code_model);
         let claude_flags = if show_claude_code {
             MF_CHECKED
@@ -2575,8 +2580,13 @@ fn paint(hdc: HDC, hwnd: HWND) {
         codex_session_text,
         codex_weekly_pct,
         codex_weekly_text,
+        kimi_session_pct,
+        kimi_session_text,
+        kimi_weekly_pct,
+        kimi_weekly_text,
         show_claude_code,
         show_codex,
+        show_kimi,
     ) = {
         let state = lock_state();
         match state.as_ref() {
@@ -2591,8 +2601,13 @@ fn paint(hdc: HDC, hwnd: HWND) {
                 s.codex_session_text.clone(),
                 s.codex_weekly_percent,
                 s.codex_weekly_text.clone(),
+                s.kimi_session_percent,
+                s.kimi_session_text.clone(),
+                s.kimi_weekly_percent,
+                s.kimi_weekly_text.clone(),
                 s.show_claude_code,
                 s.show_codex,
+                s.show_kimi,
             ),
             None => return,
         }
@@ -2600,6 +2615,7 @@ fn paint(hdc: HDC, hwnd: HWND) {
 
     let accent = claude_accent_color();
     let codex_accent = codex_accent_color(is_dark);
+    let kimi_accent = kimi_accent_color();
     let track = if is_dark {
         Color::from_hex("#444444")
     } else {
@@ -2648,9 +2664,15 @@ fn paint(hdc: HDC, hwnd: HWND) {
             &codex_session_text,
             codex_weekly_pct,
             &codex_weekly_text,
+            kimi_session_pct,
+            &kimi_session_text,
+            kimi_weekly_pct,
+            &kimi_weekly_text,
             show_claude_code,
             show_codex,
+            show_kimi,
             &codex_accent,
+            &kimi_accent,
         );
 
         let _ = BitBlt(hdc, 0, 0, width, height, mem_dc, 0, 0, SRCCOPY);
@@ -2672,16 +2694,20 @@ fn draw_row(
     claude_text: &str,
     codex_percent: f64,
     codex_text: &str,
+    kimi_percent: f64,
+    kimi_text: &str,
     show_claude_code: bool,
     show_codex: bool,
+    show_kimi: bool,
     claude_accent: &Color,
     codex_accent: &Color,
+    kimi_accent: &Color,
     track: &Color,
 ) {
     let seg_h = sc(SEGMENT_H);
-    let active_models = active_model_count(show_claude_code, show_codex);
+    let active_models = active_model_count(show_kimi, show_claude_code, show_codex);
     let segment_count = row_bar_segment_count(active_models);
-    let use_model_text_colors = show_claude_code && show_codex;
+    let use_model_text_colors = (show_claude_code as u8 + show_codex as u8 + show_kimi as u8) >= 2;
     let claude_value_color = if use_model_text_colors {
         claude_usage_text_color(is_dark)
     } else {
@@ -2689,6 +2715,11 @@ fn draw_row(
     };
     let codex_value_color = if use_model_text_colors {
         codex_usage_text_color(is_dark)
+    } else {
+        *text_color
+    };
+    let kimi_value_color = if use_model_text_colors {
+        kimi_usage_text_color(is_dark)
     } else {
         *text_color
     };
@@ -2710,6 +2741,20 @@ fn draw_row(
         );
 
         let mut model_x = x + sc(LABEL_WIDTH) + sc(LABEL_RIGHT_MARGIN);
+        if show_kimi {
+            draw_usage_bar(
+                hdc,
+                model_x,
+                y,
+                segment_count,
+                kimi_percent,
+                kimi_text,
+                kimi_accent,
+                track,
+                &kimi_value_color,
+            );
+            model_x += model_usage_width(segment_count) + sc(MODEL_RIGHT_MARGIN);
+        }
         if show_claude_code {
             draw_usage_bar(
                 hdc,

@@ -13,6 +13,8 @@ pub(super) const STRINGS: Strings = Strings {
     models: "Modeles",
     claude_code_model: "Claude Code",
     codex_model: "Codex",
+    kimi_model: "Kimi",
+    kimi_window_title: "Moniteur d'utilisation Kimi",
     settings: "Paramètres",
     start_with_windows: "Démarrer avec Windows",
     reset_position: "Réinitialiser la position",

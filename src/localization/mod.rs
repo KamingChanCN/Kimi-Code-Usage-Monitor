@@ -131,6 +131,8 @@ pub struct Strings {
     pub models: &'static str,
     pub claude_code_model: &'static str,
     pub codex_model: &'static str,
+    pub kimi_model: &'static str,
+    pub kimi_window_title: &'static str,
     pub settings: &'static str,
     pub start_with_windows: &'static str,
     pub reset_position: &'static str,
