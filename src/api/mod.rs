@@ -151,7 +151,7 @@ fn parse_kimi_response(response: KimiUsageResponse) -> Result<UsageData, Provide
     // Session (5-minute rate limit) from usages[0].limits[0].detail
     if let Some(limits) = coding_usage.limits {
         if let Some(first_limit) = limits.first() {
-            if let Some(detail) = first_limit.detail {
+            if let Some(detail) = &first_limit.detail {
                 data.session = section_from_detail(&detail);
             }
         }

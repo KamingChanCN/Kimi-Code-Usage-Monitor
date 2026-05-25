@@ -1,8 +1,10 @@
 pub mod claude;
 pub mod codex;
+pub mod kimi;
 
 pub use claude::ClaudeProvider;
 pub use codex::CodexProvider;
+pub use kimi::KimiProvider;
 
 use crate::models::UsageData;
 use crate::native_interop::Color;
