@@ -1,6 +1,8 @@
 pub mod claude;
+pub mod codex;
 
 pub use claude::ClaudeProvider;
+pub use codex::CodexProvider;
 
 use crate::models::UsageData;
 use crate::native_interop::Color;
