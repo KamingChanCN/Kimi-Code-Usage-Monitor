@@ -4,6 +4,7 @@ mod french;
 mod german;
 mod japanese;
 mod korean;
+mod simplified_chinese;
 mod spanish;
 mod traditional_chinese;
 
@@ -23,10 +24,11 @@ pub enum LanguageId {
     Japanese,
     Korean,
     TraditionalChinese,
+    SimplifiedChinese,
 }
 
 impl LanguageId {
-    pub const ALL: [LanguageId; 8] = [
+    pub const ALL: [LanguageId; 9] = [
         LanguageId::English,
         LanguageId::Dutch,
         LanguageId::Spanish,
@@ -35,6 +37,7 @@ impl LanguageId {
         LanguageId::Japanese,
         LanguageId::Korean,
         LanguageId::TraditionalChinese,
+        LanguageId::SimplifiedChinese,
     ];
 
     pub fn code(self) -> &'static str {
@@ -47,6 +50,7 @@ impl LanguageId {
             Self::Japanese => "ja",
             Self::Korean => "ko",
             Self::TraditionalChinese => "zh-TW",
+            Self::SimplifiedChinese => "zh-CN",
         }
     }
 
@@ -60,6 +64,7 @@ impl LanguageId {
             Self::Japanese => "日本語",
             Self::Korean => "한국어",
             Self::TraditionalChinese => "繁體中文",
+            Self::SimplifiedChinese => "简体中文",
         }
     }
 
@@ -73,6 +78,7 @@ impl LanguageId {
             Self::Japanese => japanese::STRINGS,
             Self::Korean => korean::STRINGS,
             Self::TraditionalChinese => traditional_chinese::STRINGS,
+            Self::SimplifiedChinese => simplified_chinese::STRINGS,
         }
     }
 
@@ -86,6 +92,7 @@ impl LanguageId {
             Self::Japanese => japanese::UPDATE_VIA_WINGET_LABEL,
             Self::Korean => korean::UPDATE_VIA_WINGET_LABEL,
             Self::TraditionalChinese => traditional_chinese::UPDATE_VIA_WINGET_LABEL,
+            Self::SimplifiedChinese => simplified_chinese::UPDATE_VIA_WINGET_LABEL,
         }
     }
 
@@ -111,7 +118,7 @@ impl LanguageId {
                 {
                     Some(Self::TraditionalChinese)
                 } else {
-                    None
+                    Some(Self::SimplifiedChinese)
                 }
             }
             _ => None,
