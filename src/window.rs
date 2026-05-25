@@ -229,6 +229,8 @@ struct SettingsFile {
     show_claude_code: bool,
     #[serde(default = "default_show_codex")]
     show_codex: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kimi_auth_token: Option<String>,
 }
 
 impl Default for SettingsFile {
@@ -242,6 +244,7 @@ impl Default for SettingsFile {
             show_kimi: true,
             show_claude_code: false,
             show_codex: false,
+            kimi_auth_token: None,
         }
     }
 }
@@ -291,6 +294,9 @@ fn save_settings(settings: &SettingsFile) {
 fn save_state_settings() {
     let state = lock_state();
     if let Some(s) = state.as_ref() {
+        // Load existing settings to preserve fields not tracked in AppState
+        // (e.g., kimi_auth_token which the user manually adds).
+        let existing = load_settings();
         save_settings(&SettingsFile {
             tray_offset: s.tray_offset,
             poll_interval_ms: s.poll_interval_ms,
@@ -302,6 +308,7 @@ fn save_state_settings() {
             show_kimi: s.show_kimi,
             show_claude_code: s.show_claude_code,
             show_codex: s.show_codex,
+            kimi_auth_token: existing.kimi_auth_token,
         });
     }
 }
