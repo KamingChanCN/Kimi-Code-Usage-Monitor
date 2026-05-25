@@ -8,6 +8,31 @@ use std::os::windows::process::CommandExt;
 use crate::diagnose;
 use crate::localization::Strings;
 use crate::models::{AppUsageData, UsageData, UsageSection};
+use crate::providers::{Provider, ProviderError};
+
+pub struct ProviderResult {
+    pub id: &'static str,
+    pub data: Option<UsageData>,
+    pub error: Option<ProviderError>,
+}
+
+pub fn poll_providers(providers: &[&dyn Provider]) -> Vec<ProviderResult> {
+    providers
+        .iter()
+        .map(|p| match p.fetch_usage() {
+            Ok(data) => ProviderResult {
+                id: p.id(),
+                data: Some(data),
+                error: None,
+            },
+            Err(error) => ProviderResult {
+                id: p.id(),
+                data: None,
+                error: Some(error),
+            },
+        })
+        .collect()
+}
 
 const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 const MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
