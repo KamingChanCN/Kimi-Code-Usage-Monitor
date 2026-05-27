@@ -37,11 +37,14 @@ struct KimiLimitWindow {
 
 #[derive(Deserialize)]
 struct KimiUsageDetail {
-    limit: String,
-    used: String,
-    remaining: String,
-    #[serde(rename = "resetTime")]
-    reset_time: String,
+    #[serde(default)]
+    limit: Option<String>,
+    #[serde(default)]
+    used: Option<String>,
+    #[serde(default)]
+    remaining: Option<String>,
+    #[serde(rename = "resetTime", default)]
+    reset_time: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -162,8 +165,8 @@ fn parse_kimi_response(response: KimiUsageResponse) -> Result<UsageData, Provide
 }
 
 fn section_from_detail(detail: &KimiUsageDetail) -> UsageSection {
-    let used = detail.used.parse::<f64>().unwrap_or(0.0);
-    let limit = detail.limit.parse::<f64>().unwrap_or(1.0);
+    let used = detail.used.as_deref().unwrap_or("0").parse::<f64>().unwrap_or(0.0);
+    let limit = detail.limit.as_deref().unwrap_or("0").parse::<f64>().unwrap_or(0.0);
 
     let percentage = if limit > 0.0 {
         ((used / limit) * 100.0).clamp(0.0, 100.0)
@@ -173,7 +176,7 @@ fn section_from_detail(detail: &KimiUsageDetail) -> UsageSection {
 
     UsageSection {
         percentage,
-        resets_at: parse_iso8601(Some(&detail.reset_time)),
+        resets_at: parse_iso8601(detail.reset_time.as_deref()),
     }
 }
 
